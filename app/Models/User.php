@@ -91,6 +91,31 @@ class User extends Authenticatable
         return $this->hasMany(ActivityLog::class);
     }
 
+    public function alumniProfile()
+    {
+        return $this->hasOne(AlumniProfile::class);
+    }
+
+    public function workHistories()
+    {
+        return $this->hasMany(WorkHistory::class)->orderBy('start_date', 'desc');
+    }
+
+    public function certifications()
+    {
+        return $this->hasMany(Certification::class)->orderBy('date_obtained', 'desc');
+    }
+
+    public function skills()
+    {
+        return $this->hasMany(AlumniSkill::class)->orderBy('is_primary', 'desc');
+    }
+
+    public function trainings()
+    {
+        return $this->hasMany(Training::class)->orderBy('date_attended', 'desc');
+    }
+
     // Helper methods
     public function isAdmin()
     {

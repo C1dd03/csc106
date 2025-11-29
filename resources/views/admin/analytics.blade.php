@@ -31,6 +31,10 @@
         <i class="bi bi-file-earmark-text"></i>
         <span>System Reports</span>
     </a>
+    <a href="{{ route('admin.alumni_analytics.index') }}" class="nav-item">
+        <i class="bi bi-mortarboard-fill"></i>
+        <span>Alumni Analytics</span>
+    </a>
     <a href="{{ route('admin.trash.users') }}" class="nav-item">
         <i class="bi bi-trash"></i>
         <span>Trash Management</span>

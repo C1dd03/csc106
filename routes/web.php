@@ -87,6 +87,18 @@ Route::middleware(['role:admin'])->prefix('admin')->name('admin.')->group(functi
     Route::get('/analytics', [AdminController::class, 'analytics'])->name('analytics');
     Route::post('/analytics/export', [AdminController::class, 'exportAnalytics'])->name('analytics.export');
     
+    // Alumni Data Analytics & Reports
+    Route::prefix('alumni-analytics')->name('alumni_analytics.')->group(function () {
+        Route::get('/', [AdminController::class, 'alumniAnalytics'])->name('index');
+        Route::get('/employability', [AdminController::class, 'alumniEmployabilityReport'])->name('employability');
+        Route::get('/skills', [AdminController::class, 'alumniSkillsReport'])->name('skills');
+        Route::get('/industry', [AdminController::class, 'alumniIndustryReport'])->name('industry');
+        Route::get('/history', [AdminController::class, 'alumniHistoryReport'])->name('history');
+        Route::get('/alumni/{id}', [AdminController::class, 'viewAlumniDetails'])->name('details');
+        Route::post('/export-pdf', [AdminController::class, 'exportAlumniAnalytics'])->name('export_pdf');
+        Route::post('/export-csv', [AdminController::class, 'exportAlumniData'])->name('export_csv');
+    });
+    
     // Activity Logs
     Route::get('/activity-logs', [AdminController::class, 'activityLogs'])->name('activity_logs');
     Route::get('/users/{id}/activity', [AdminController::class, 'viewUserActivity'])->name('users.activity');
@@ -174,6 +186,33 @@ Route::middleware(['role:alumni'])->prefix('alumni')->name('alumni.')->group(fun
     // Profile
     Route::get('/profile', [AlumniController::class, 'profile'])->name('profile');
     Route::post('/profile', [AlumniController::class, 'updateProfile'])->name('profile.update');
+    
+    // Career Profile (Extended)
+    Route::get('/career-profile', [AlumniController::class, 'careerProfile'])->name('career_profile');
+    Route::post('/career-profile/personal', [AlumniController::class, 'updatePersonalInfo'])->name('career_profile.personal');
+    Route::post('/career-profile/academic', [AlumniController::class, 'updateAcademicInfo'])->name('career_profile.academic');
+    Route::post('/career-profile/employment', [AlumniController::class, 'updateEmploymentInfo'])->name('career_profile.employment');
+    Route::post('/career-profile/soft-skills', [AlumniController::class, 'updateSoftSkills'])->name('career_profile.soft_skills');
+    
+    // Work History
+    Route::post('/work-history', [AlumniController::class, 'storeWorkHistory'])->name('work_history.store');
+    Route::put('/work-history/{id}', [AlumniController::class, 'updateWorkHistory'])->name('work_history.update');
+    Route::delete('/work-history/{id}', [AlumniController::class, 'deleteWorkHistory'])->name('work_history.delete');
+    
+    // Certifications
+    Route::post('/certifications', [AlumniController::class, 'storeCertification'])->name('certifications.store');
+    Route::put('/certifications/{id}', [AlumniController::class, 'updateCertification'])->name('certifications.update');
+    Route::delete('/certifications/{id}', [AlumniController::class, 'deleteCertification'])->name('certifications.delete');
+    
+    // Skills
+    Route::post('/skills', [AlumniController::class, 'storeSkill'])->name('skills.store');
+    Route::put('/skills/{id}', [AlumniController::class, 'updateSkill'])->name('skills.update');
+    Route::delete('/skills/{id}', [AlumniController::class, 'deleteSkill'])->name('skills.delete');
+    
+    // Trainings
+    Route::post('/trainings', [AlumniController::class, 'storeTraining'])->name('trainings.store');
+    Route::put('/trainings/{id}', [AlumniController::class, 'updateTraining'])->name('trainings.update');
+    Route::delete('/trainings/{id}', [AlumniController::class, 'deleteTraining'])->name('trainings.delete');
     
     // Events
     Route::get('/my-events', [AlumniController::class, 'myEvents'])->name('my_events');

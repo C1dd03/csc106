@@ -8,9 +8,15 @@ use App\Models\EventParticipant;
 use App\Models\ActivityLog;
 use App\Models\Organization;
 use App\Models\EventSponsorship;
+use App\Models\AlumniProfile;
+use App\Models\WorkHistory;
+use App\Models\Certification;
+use App\Models\AlumniSkill;
+use App\Models\Training;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 
 class AlumniController extends Controller
 {
@@ -321,5 +327,392 @@ class AlumniController extends Controller
         ActivityLog::log('change_password', 'Changed own password');
         
         return back()->with('success', 'Password changed successfully.');
+    }
+
+    // =====================================================
+    // COMPREHENSIVE ALUMNI PROFILE MANAGEMENT
+    // =====================================================
+
+    /**
+     * Career Profile - Extended profile with all alumni data
+     */
+    public function careerProfile()
+    {
+        $user = Auth::user();
+        $profile = $user->alumniProfile ?? new AlumniProfile();
+        $workHistories = $user->workHistories;
+        $certifications = $user->certifications;
+        $skills = $user->skills;
+        $trainings = $user->trainings;
+
+        // Calculate profile completion
+        $profileCompletion = $profile->exists ? $profile->calculateProfileCompletion() : 0;
+
+        return view('alumni.career-profile', compact(
+            'user', 'profile', 'workHistories', 'certifications', 
+            'skills', 'trainings', 'profileCompletion'
+        ));
+    }
+
+    /**
+     * Update Personal Information
+     */
+    public function updatePersonalInfo(Request $request)
+    {
+        $validated = $request->validate([
+            'sex' => 'nullable|in:male,female,other',
+            'birthdate' => 'nullable|date|before:today',
+            'civil_status' => 'nullable|in:single,married,widowed,separated,divorced',
+            'complete_address' => 'nullable|string|max:500',
+            'city' => 'nullable|string|max:100',
+            'province' => 'nullable|string|max:100',
+            'country' => 'nullable|string|max:100',
+        ]);
+
+        $user = Auth::user();
+        
+        // Calculate age from birthdate
+        if (!empty($validated['birthdate'])) {
+            $validated['age'] = \Carbon\Carbon::parse($validated['birthdate'])->age;
+        }
+
+        $profile = AlumniProfile::updateOrCreate(
+            ['user_id' => $user->id],
+            array_merge($validated, ['last_updated' => now()])
+        );
+
+        // Update profile completion
+        $profile->update(['profile_completion' => $profile->calculateProfileCompletion()]);
+
+        ActivityLog::log('update_profile', 'Updated personal information');
+
+        return back()->with('success', 'Personal information updated successfully.');
+    }
+
+    /**
+     * Update Academic Information
+     */
+    public function updateAcademicInfo(Request $request)
+    {
+        $validated = $request->validate([
+            'course' => 'nullable|string|max:255',
+            'specialization' => 'nullable|string|max:255',
+            'year_graduated' => 'nullable|integer|min:1950|max:' . date('Y'),
+            'academic_awards' => 'nullable|string|max:1000',
+            'internship_company' => 'nullable|string|max:255',
+            'skills_learned' => 'nullable|string|max:1000',
+        ]);
+
+        $user = Auth::user();
+
+        $profile = AlumniProfile::updateOrCreate(
+            ['user_id' => $user->id],
+            array_merge($validated, ['last_updated' => now()])
+        );
+
+        $profile->update(['profile_completion' => $profile->calculateProfileCompletion()]);
+
+        ActivityLog::log('update_profile', 'Updated academic information');
+
+        return back()->with('success', 'Academic information updated successfully.');
+    }
+
+    /**
+     * Update Employment Information
+     */
+    public function updateEmploymentInfo(Request $request)
+    {
+        $validated = $request->validate([
+            'employment_status' => 'nullable|in:employed,unemployed,self_employed,freelance,overseas,student',
+            'current_job_title' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255',
+            'company_address' => 'nullable|string|max:500',
+            'company_city' => 'nullable|string|max:100',
+            'company_country' => 'nullable|string|max:100',
+            'industry_type' => 'nullable|string|max:50',
+            'employment_level' => 'nullable|in:entry,mid_level,senior,managerial,executive',
+            'salary_range' => 'nullable|string|max:50',
+            'date_hired' => 'nullable|date',
+            'work_related_to_course' => 'nullable|boolean',
+            'skills_used_in_job' => 'nullable|string|max:1000',
+            'work_environment' => 'nullable|in:onsite,hybrid,remote',
+            // Overseas fields
+            'overseas_country' => 'nullable|string|max:100',
+            'overseas_position' => 'nullable|string|max:255',
+            'overseas_salary_bracket' => 'nullable|string|max:100',
+        ]);
+
+        $user = Auth::user();
+
+        $profile = AlumniProfile::updateOrCreate(
+            ['user_id' => $user->id],
+            array_merge($validated, ['last_updated' => now()])
+        );
+
+        $profile->update(['profile_completion' => $profile->calculateProfileCompletion()]);
+
+        ActivityLog::log('update_profile', 'Updated employment information');
+
+        return back()->with('success', 'Employment information updated successfully.');
+    }
+
+    /**
+     * Update Soft Skills Rating
+     */
+    public function updateSoftSkills(Request $request)
+    {
+        $validated = $request->validate([
+            'communication_skills' => 'nullable|integer|min:1|max:5',
+            'teamwork_skills' => 'nullable|integer|min:1|max:5',
+            'leadership_skills' => 'nullable|integer|min:1|max:5',
+            'problem_solving_skills' => 'nullable|integer|min:1|max:5',
+        ]);
+
+        $user = Auth::user();
+
+        AlumniProfile::updateOrCreate(
+            ['user_id' => $user->id],
+            array_merge($validated, ['last_updated' => now()])
+        );
+
+        ActivityLog::log('update_profile', 'Updated soft skills rating');
+
+        return back()->with('success', 'Soft skills rating updated successfully.');
+    }
+
+    // =====================================================
+    // WORK HISTORY MANAGEMENT
+    // =====================================================
+
+    public function storeWorkHistory(Request $request)
+    {
+        $validated = $request->validate([
+            'job_title' => 'required|string|max:255',
+            'company_name' => 'required|string|max:255',
+            'company_address' => 'nullable|string|max:500',
+            'industry_type' => 'nullable|string|max:100',
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'is_current' => 'nullable|boolean',
+            'reason_for_leaving' => 'nullable|string|max:50',
+            'related_to_course' => 'nullable|boolean',
+            'job_description' => 'nullable|string|max:1000',
+            'salary_range' => 'nullable|string|max:50',
+        ]);
+
+        $user = Auth::user();
+
+        // If this is marked as current job, unmark others
+        if (!empty($validated['is_current'])) {
+            WorkHistory::where('user_id', $user->id)->update(['is_current' => false]);
+            $validated['end_date'] = null;
+        }
+
+        WorkHistory::create(array_merge($validated, ['user_id' => $user->id]));
+
+        ActivityLog::log('add_work_history', "Added work history: {$validated['job_title']} at {$validated['company_name']}");
+
+        return back()->with('success', 'Work history added successfully.');
+    }
+
+    public function updateWorkHistory(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'job_title' => 'required|string|max:255',
+            'company_name' => 'required|string|max:255',
+            'company_address' => 'nullable|string|max:500',
+            'industry_type' => 'nullable|string|max:100',
+            'start_date' => 'required|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'is_current' => 'nullable|boolean',
+            'reason_for_leaving' => 'nullable|string|max:50',
+            'related_to_course' => 'nullable|boolean',
+            'job_description' => 'nullable|string|max:1000',
+            'salary_range' => 'nullable|string|max:50',
+        ]);
+
+        $workHistory = WorkHistory::where('user_id', Auth::id())->findOrFail($id);
+
+        if (!empty($validated['is_current'])) {
+            WorkHistory::where('user_id', Auth::id())->where('id', '!=', $id)->update(['is_current' => false]);
+            $validated['end_date'] = null;
+        }
+
+        $workHistory->update($validated);
+
+        ActivityLog::log('update_work_history', "Updated work history: {$validated['job_title']}");
+
+        return back()->with('success', 'Work history updated successfully.');
+    }
+
+    public function deleteWorkHistory($id)
+    {
+        $workHistory = WorkHistory::where('user_id', Auth::id())->findOrFail($id);
+        $title = $workHistory->job_title;
+        $workHistory->delete();
+
+        ActivityLog::log('delete_work_history', "Deleted work history: {$title}");
+
+        return back()->with('success', 'Work history deleted successfully.');
+    }
+
+    // =====================================================
+    // CERTIFICATIONS MANAGEMENT
+    // =====================================================
+
+    public function storeCertification(Request $request)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'issuing_organization' => 'required|string|max:255',
+            'date_obtained' => 'required|date',
+            'expiry_date' => 'nullable|date|after:date_obtained',
+            'is_professional_license' => 'nullable|boolean',
+            'license_number' => 'nullable|string|max:100',
+            'credential_url' => 'nullable|url|max:500',
+            'category' => 'nullable|string|max:50',
+        ]);
+
+        Certification::create(array_merge($validated, ['user_id' => Auth::id()]));
+
+        ActivityLog::log('add_certification', "Added certification: {$validated['name']}");
+
+        return back()->with('success', 'Certification added successfully.');
+    }
+
+    public function updateCertification(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'name' => 'required|string|max:255',
+            'issuing_organization' => 'required|string|max:255',
+            'date_obtained' => 'required|date',
+            'expiry_date' => 'nullable|date|after:date_obtained',
+            'is_professional_license' => 'nullable|boolean',
+            'license_number' => 'nullable|string|max:100',
+            'credential_url' => 'nullable|url|max:500',
+            'category' => 'nullable|string|max:50',
+        ]);
+
+        $cert = Certification::where('user_id', Auth::id())->findOrFail($id);
+        $cert->update($validated);
+
+        ActivityLog::log('update_certification', "Updated certification: {$validated['name']}");
+
+        return back()->with('success', 'Certification updated successfully.');
+    }
+
+    public function deleteCertification($id)
+    {
+        $cert = Certification::where('user_id', Auth::id())->findOrFail($id);
+        $name = $cert->name;
+        $cert->delete();
+
+        ActivityLog::log('delete_certification', "Deleted certification: {$name}");
+
+        return back()->with('success', 'Certification deleted successfully.');
+    }
+
+    // =====================================================
+    // SKILLS MANAGEMENT
+    // =====================================================
+
+    public function storeSkill(Request $request)
+    {
+        $validated = $request->validate([
+            'skill_name' => 'required|string|max:100',
+            'skill_type' => 'required|in:technical,soft,language,tool,other',
+            'proficiency_level' => 'required|in:beginner,intermediate,advanced,expert',
+            'is_primary' => 'nullable|boolean',
+            'used_in_current_job' => 'nullable|boolean',
+        ]);
+
+        AlumniSkill::create(array_merge($validated, ['user_id' => Auth::id()]));
+
+        ActivityLog::log('add_skill', "Added skill: {$validated['skill_name']}");
+
+        return back()->with('success', 'Skill added successfully.');
+    }
+
+    public function updateSkill(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'skill_name' => 'required|string|max:100',
+            'skill_type' => 'required|in:technical,soft,language,tool,other',
+            'proficiency_level' => 'required|in:beginner,intermediate,advanced,expert',
+            'is_primary' => 'nullable|boolean',
+            'used_in_current_job' => 'nullable|boolean',
+        ]);
+
+        $skill = AlumniSkill::where('user_id', Auth::id())->findOrFail($id);
+        $skill->update($validated);
+
+        ActivityLog::log('update_skill', "Updated skill: {$validated['skill_name']}");
+
+        return back()->with('success', 'Skill updated successfully.');
+    }
+
+    public function deleteSkill($id)
+    {
+        $skill = AlumniSkill::where('user_id', Auth::id())->findOrFail($id);
+        $name = $skill->skill_name;
+        $skill->delete();
+
+        ActivityLog::log('delete_skill', "Deleted skill: {$name}");
+
+        return back()->with('success', 'Skill deleted successfully.');
+    }
+
+    // =====================================================
+    // TRAININGS MANAGEMENT
+    // =====================================================
+
+    public function storeTraining(Request $request)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'organizer' => 'nullable|string|max:255',
+            'date_attended' => 'required|date',
+            'duration_hours' => 'nullable|integer|min:1',
+            'type' => 'nullable|in:seminar,workshop,conference,bootcamp,online_course,company_training,other',
+            'description' => 'nullable|string|max:1000',
+            'skills_gained' => 'nullable|string|max:500',
+        ]);
+
+        Training::create(array_merge($validated, ['user_id' => Auth::id()]));
+
+        ActivityLog::log('add_training', "Added training: {$validated['title']}");
+
+        return back()->with('success', 'Training added successfully.');
+    }
+
+    public function updateTraining(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'title' => 'required|string|max:255',
+            'organizer' => 'nullable|string|max:255',
+            'date_attended' => 'required|date',
+            'duration_hours' => 'nullable|integer|min:1',
+            'type' => 'nullable|in:seminar,workshop,conference,bootcamp,online_course,company_training,other',
+            'description' => 'nullable|string|max:1000',
+            'skills_gained' => 'nullable|string|max:500',
+        ]);
+
+        $training = Training::where('user_id', Auth::id())->findOrFail($id);
+        $training->update($validated);
+
+        ActivityLog::log('update_training', "Updated training: {$validated['title']}");
+
+        return back()->with('success', 'Training updated successfully.');
+    }
+
+    public function deleteTraining($id)
+    {
+        $training = Training::where('user_id', Auth::id())->findOrFail($id);
+        $title = $training->title;
+        $training->delete();
+
+        ActivityLog::log('delete_training', "Deleted training: {$title}");
+
+        return back()->with('success', 'Training deleted successfully.');
     }
 }

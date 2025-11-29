@@ -9,6 +9,11 @@ use App\Models\EventParticipant;
 use App\Models\EventSponsorship;
 use App\Models\Announcement;
 use App\Models\ActivityLog;
+use App\Models\AlumniProfile;
+use App\Models\WorkHistory;
+use App\Models\Certification;
+use App\Models\AlumniSkill;
+use App\Models\Training;
 use App\Services\OrganizationSubAdminService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -2071,5 +2076,857 @@ class AdminController extends Controller
         ActivityLog::log('force_delete_event', "Permanently deleted event: {$eventTitle}", 'Event', $id);
         
         return back()->with('success', 'Event permanently deleted.');
+    }
+
+    // =====================================================
+    // ALUMNI DATA ANALYTICS & REPORTS
+    // =====================================================
+
+    /**
+     * Alumni Analytics Dashboard - Main analytics view with all metrics and charts
+     */
+    public function alumniAnalytics(Request $request)
+    {
+        // Get filter parameters
+        $courseFilter = $request->get('course');
+        $yearFilter = $request->get('year');
+        $industryFilter = $request->get('industry');
+
+        // Base query for alumni profiles
+        $profilesQuery = AlumniProfile::query();
+        
+        if ($courseFilter) {
+            $profilesQuery->where('course', $courseFilter);
+        }
+        if ($yearFilter) {
+            $profilesQuery->where('year_graduated', $yearFilter);
+        }
+        if ($industryFilter) {
+            $profilesQuery->where('industry_type', $industryFilter);
+        }
+
+        // Overview Cards - Top Metrics
+        $totalAlumni = User::where('role', 'alumni')->where('status', 'active')->count();
+        $totalProfiles = AlumniProfile::count();
+        
+        $employedCount = AlumniProfile::whereIn('employment_status', ['employed', 'self_employed', 'freelance', 'overseas'])->count();
+        $unemployedCount = AlumniProfile::where('employment_status', 'unemployed')->count();
+        
+        $employmentRate = $totalProfiles > 0 ? round(($employedCount / $totalProfiles) * 100, 1) : 0;
+        
+        $courseRelatedCount = AlumniProfile::where('work_related_to_course', true)->count();
+        $courseRelatedRate = $employedCount > 0 ? round(($courseRelatedCount / $employedCount) * 100, 1) : 0;
+
+        // Employment Status Distribution
+        $employmentStatusData = AlumniProfile::select('employment_status', DB::raw('count(*) as count'))
+            ->whereNotNull('employment_status')
+            ->groupBy('employment_status')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'employed' => 'Employed',
+                    'unemployed' => 'Unemployed',
+                    'self_employed' => 'Self-Employed',
+                    'freelance' => 'Freelance',
+                    'overseas' => 'Overseas',
+                    'student' => 'Continuing Studies',
+                ];
+                return [$labels[$item->employment_status] ?? $item->employment_status => $item->count];
+            });
+
+        // Industry Distribution
+        $industryData = AlumniProfile::select('industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('industry_type')
+            ->groupBy('industry_type')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'information_technology' => 'IT',
+                    'healthcare' => 'Healthcare',
+                    'business' => 'Business',
+                    'education' => 'Education',
+                    'engineering' => 'Engineering',
+                    'finance' => 'Finance',
+                    'manufacturing' => 'Manufacturing',
+                    'retail' => 'Retail',
+                    'government' => 'Government',
+                    'hospitality' => 'Hospitality',
+                    'agriculture' => 'Agriculture',
+                    'construction' => 'Construction',
+                    'transportation' => 'Transportation',
+                    'media' => 'Media',
+                    'legal' => 'Legal',
+                    'nonprofit' => 'Non-Profit',
+                    'other' => 'Other',
+                ];
+                return [$labels[$item->industry_type] ?? $item->industry_type => $item->count];
+            });
+
+        // Course to Career Relevance by Course
+        $courseRelevanceData = AlumniProfile::select('course', 
+                DB::raw('count(*) as total'),
+                DB::raw('sum(case when work_related_to_course = 1 then 1 else 0 end) as related'))
+            ->whereNotNull('course')
+            ->groupBy('course')
+            ->get()
+            ->map(function ($item) {
+                $rate = $item->total > 0 ? round(($item->related / $item->total) * 100, 1) : 0;
+                return [
+                    'course' => $item->course,
+                    'total' => $item->total,
+                    'related' => $item->related,
+                    'rate' => $rate
+                ];
+            });
+
+        // Salary Distribution by Range
+        $salaryData = AlumniProfile::select('salary_range', DB::raw('count(*) as count'))
+            ->whereNotNull('salary_range')
+            ->groupBy('salary_range')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'below_10000' => 'Below ₱10K',
+                    '10000_20000' => '₱10K-20K',
+                    '20001_30000' => '₱20K-30K',
+                    '30001_50000' => '₱30K-50K',
+                    '50001_75000' => '₱50K-75K',
+                    '75001_100000' => '₱75K-100K',
+                    'above_100000' => 'Above ₱100K',
+                ];
+                return [$labels[$item->salary_range] ?? $item->salary_range => $item->count];
+            });
+
+        // Average Salary per Course (using midpoint values)
+        $salaryMidpoints = [
+            'below_10000' => 7500,
+            '10000_20000' => 15000,
+            '20001_30000' => 25000,
+            '30001_50000' => 40000,
+            '50001_75000' => 62500,
+            '75001_100000' => 87500,
+            'above_100000' => 125000,
+        ];
+
+        $avgSalaryByCourse = AlumniProfile::select('course', 'salary_range')
+            ->whereNotNull('course')
+            ->whereNotNull('salary_range')
+            ->get()
+            ->groupBy('course')
+            ->map(function ($profiles) use ($salaryMidpoints) {
+                $total = 0;
+                $count = 0;
+                foreach ($profiles as $profile) {
+                    if (isset($salaryMidpoints[$profile->salary_range])) {
+                        $total += $salaryMidpoints[$profile->salary_range];
+                        $count++;
+                    }
+                }
+                return $count > 0 ? round($total / $count) : 0;
+            });
+
+        // Work Environment Distribution
+        $workEnvironmentData = AlumniProfile::select('work_environment', DB::raw('count(*) as count'))
+            ->whereNotNull('work_environment')
+            ->groupBy('work_environment')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'onsite' => 'On-site',
+                    'hybrid' => 'Hybrid',
+                    'remote' => 'Remote',
+                ];
+                return [$labels[$item->work_environment] ?? $item->work_environment => $item->count];
+            });
+
+        // Employment Level Distribution
+        $employmentLevelData = AlumniProfile::select('employment_level', DB::raw('count(*) as count'))
+            ->whereNotNull('employment_level')
+            ->groupBy('employment_level')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'entry' => 'Entry Level',
+                    'mid_level' => 'Mid Level',
+                    'senior' => 'Senior Level',
+                    'managerial' => 'Managerial',
+                    'executive' => 'Executive',
+                ];
+                return [$labels[$item->employment_level] ?? $item->employment_level => $item->count];
+            });
+
+        // Top Skills Used in Jobs
+        $topSkills = AlumniSkill::select('skill_name', DB::raw('count(*) as count'))
+            ->where('used_in_current_job', true)
+            ->groupBy('skill_name')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->get();
+
+        // Top Certifications
+        $topCertifications = Certification::select('name', DB::raw('count(*) as count'))
+            ->groupBy('name')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->get();
+
+        // Graduation Year Trends
+        $graduationYearData = AlumniProfile::select('year_graduated', DB::raw('count(*) as count'))
+            ->whereNotNull('year_graduated')
+            ->groupBy('year_graduated')
+            ->orderBy('year_graduated')
+            ->get();
+
+        // Location Data for Heatmap
+        $locationData = AlumniProfile::select('company_city', 'company_country', DB::raw('count(*) as count'))
+            ->whereNotNull('company_city')
+            ->groupBy('company_city', 'company_country')
+            ->orderByDesc('count')
+            ->limit(20)
+            ->get();
+
+        // Overseas Employment Data
+        $overseasData = AlumniProfile::select('overseas_country', DB::raw('count(*) as count'))
+            ->where('employment_status', 'overseas')
+            ->whereNotNull('overseas_country')
+            ->groupBy('overseas_country')
+            ->orderByDesc('count')
+            ->get();
+
+        // Filter Options
+        $courses = AlumniProfile::select('course')->distinct()->whereNotNull('course')->pluck('course');
+        $years = AlumniProfile::select('year_graduated')->distinct()->whereNotNull('year_graduated')->orderByDesc('year_graduated')->pluck('year_graduated');
+        $industries = [
+            'information_technology' => 'Information Technology',
+            'healthcare' => 'Healthcare',
+            'business' => 'Business',
+            'education' => 'Education',
+            'engineering' => 'Engineering',
+            'finance' => 'Finance & Banking',
+            'manufacturing' => 'Manufacturing',
+            'retail' => 'Retail',
+            'government' => 'Government',
+            'hospitality' => 'Hospitality & Tourism',
+        ];
+
+        // Course Effectiveness Score
+        $courseEffectiveness = $this->calculateCourseEffectiveness();
+
+        // Graduate Success Indicator
+        $gsiData = $this->calculateGraduateSuccessIndicator();
+
+        return view('admin.alumni-analytics', compact(
+            'totalAlumni', 'totalProfiles', 'employedCount', 'unemployedCount',
+            'employmentRate', 'courseRelatedRate', 'courseRelatedCount',
+            'employmentStatusData', 'industryData', 'courseRelevanceData',
+            'salaryData', 'avgSalaryByCourse', 'workEnvironmentData',
+            'employmentLevelData', 'topSkills', 'topCertifications',
+            'graduationYearData', 'locationData', 'overseasData',
+            'courses', 'years', 'industries',
+            'courseFilter', 'yearFilter', 'industryFilter',
+            'courseEffectiveness', 'gsiData'
+        ));
+    }
+
+    /**
+     * Calculate Course Effectiveness Score
+     */
+    private function calculateCourseEffectiveness()
+    {
+        $courses = AlumniProfile::select('course')
+            ->distinct()
+            ->whereNotNull('course')
+            ->pluck('course');
+
+        $effectiveness = [];
+
+        foreach ($courses as $course) {
+            $profiles = AlumniProfile::where('course', $course)->get();
+            $total = $profiles->count();
+            
+            if ($total == 0) continue;
+
+            // Employment Rate (40%)
+            $employed = $profiles->whereIn('employment_status', ['employed', 'self_employed', 'freelance', 'overseas'])->count();
+            $employmentScore = ($employed / $total) * 40;
+
+            // Course Relevance Rate (30%)
+            $related = $profiles->where('work_related_to_course', true)->count();
+            $relevanceScore = $total > 0 ? ($related / $total) * 30 : 0;
+
+            // Salary Score (30%) - based on average salary bracket
+            $salaryScores = [
+                'below_10000' => 10,
+                '10000_20000' => 20,
+                '20001_30000' => 40,
+                '30001_50000' => 60,
+                '50001_75000' => 75,
+                '75001_100000' => 90,
+                'above_100000' => 100,
+            ];
+            
+            $salarySum = 0;
+            $salaryCount = 0;
+            foreach ($profiles as $profile) {
+                if (isset($salaryScores[$profile->salary_range])) {
+                    $salarySum += $salaryScores[$profile->salary_range];
+                    $salaryCount++;
+                }
+            }
+            $avgSalaryScore = $salaryCount > 0 ? ($salarySum / $salaryCount) * 0.3 : 15;
+
+            $totalScore = round($employmentScore + $relevanceScore + $avgSalaryScore, 1);
+
+            $effectiveness[] = [
+                'course' => $course,
+                'total_alumni' => $total,
+                'employed' => $employed,
+                'employment_rate' => round(($employed / $total) * 100, 1),
+                'relevance_rate' => round(($related / $total) * 100, 1),
+                'effectiveness_score' => $totalScore,
+                'rating' => $this->getEffectivenessRating($totalScore)
+            ];
+        }
+
+        // Sort by effectiveness score
+        usort($effectiveness, fn($a, $b) => $b['effectiveness_score'] <=> $a['effectiveness_score']);
+
+        return $effectiveness;
+    }
+
+    private function getEffectivenessRating($score)
+    {
+        if ($score >= 80) return ['label' => 'Excellent', 'color' => 'success'];
+        if ($score >= 60) return ['label' => 'Good', 'color' => 'info'];
+        if ($score >= 40) return ['label' => 'Average', 'color' => 'warning'];
+        return ['label' => 'Needs Improvement', 'color' => 'danger'];
+    }
+
+    /**
+     * Calculate Graduate Success Indicator (GSI)
+     */
+    private function calculateGraduateSuccessIndicator()
+    {
+        $profiles = AlumniProfile::with('user')->get();
+        $gsiData = [];
+
+        foreach ($profiles as $profile) {
+            if (!$profile->user) continue;
+
+            // Job Alignment Score (30%)
+            $alignmentScore = $profile->work_related_to_course ? 30 : 0;
+
+            // Career Growth Score (35%) - based on employment level
+            $levelScores = [
+                'entry' => 10,
+                'mid_level' => 20,
+                'senior' => 25,
+                'managerial' => 30,
+                'executive' => 35,
+            ];
+            $careerScore = $levelScores[$profile->employment_level] ?? 0;
+
+            // Salary Strength Score (35%)
+            $salaryScores = [
+                'below_10000' => 5,
+                '10000_20000' => 10,
+                '20001_30000' => 15,
+                '30001_50000' => 22,
+                '50001_75000' => 28,
+                '75001_100000' => 32,
+                'above_100000' => 35,
+            ];
+            $salaryScore = $salaryScores[$profile->salary_range] ?? 0;
+
+            $totalGSI = $alignmentScore + $careerScore + $salaryScore;
+
+            $gsiData[] = [
+                'name' => $profile->user->full_name,
+                'course' => $profile->course,
+                'gsi_score' => $totalGSI,
+                'alignment' => $alignmentScore,
+                'career' => $careerScore,
+                'salary' => $salaryScore,
+            ];
+        }
+
+        // Sort by GSI score
+        usort($gsiData, fn($a, $b) => $b['gsi_score'] <=> $a['gsi_score']);
+
+        return array_slice($gsiData, 0, 20); // Top 20
+    }
+
+    /**
+     * Alumni Employability Report
+     */
+    public function alumniEmployabilityReport(Request $request)
+    {
+        $query = User::where('role', 'alumni')
+            ->where('status', 'active')
+            ->with(['alumniProfile', 'certifications', 'skills']);
+
+        // Apply filters
+        if ($request->course) {
+            $query->whereHas('alumniProfile', fn($q) => $q->where('course', $request->course));
+        }
+        if ($request->year) {
+            $query->whereHas('alumniProfile', fn($q) => $q->where('year_graduated', $request->year));
+        }
+        if ($request->status) {
+            $query->whereHas('alumniProfile', fn($q) => $q->where('employment_status', $request->status));
+        }
+
+        $alumni = $query->paginate(25);
+
+        // Stats
+        $stats = [
+            'total' => AlumniProfile::count(),
+            'employed' => AlumniProfile::whereIn('employment_status', ['employed', 'self_employed', 'freelance', 'overseas'])->count(),
+            'course_related' => AlumniProfile::where('work_related_to_course', true)->count(),
+            'with_certifications' => User::where('role', 'alumni')->whereHas('certifications')->count(),
+        ];
+
+        // Filter options
+        $courses = AlumniProfile::select('course')->distinct()->whereNotNull('course')->pluck('course');
+        $years = AlumniProfile::select('year_graduated')->distinct()->whereNotNull('year_graduated')->orderByDesc('year_graduated')->pluck('year_graduated');
+
+        return view('admin.alumni-reports.employability', compact('alumni', 'stats', 'courses', 'years'));
+    }
+
+    /**
+     * Skills & Certifications Report
+     */
+    public function alumniSkillsReport(Request $request)
+    {
+        // Top Skills Analysis
+        $technicalSkills = AlumniSkill::select('skill_name', DB::raw('count(*) as count'))
+            ->where('skill_type', 'technical')
+            ->groupBy('skill_name')
+            ->orderByDesc('count')
+            ->limit(15)
+            ->get();
+
+        $softSkills = AlumniSkill::select('skill_name', DB::raw('count(*) as count'))
+            ->where('skill_type', 'soft')
+            ->groupBy('skill_name')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->get();
+
+        // Skills used vs not used in jobs
+        $skillUtilization = AlumniSkill::select(
+                DB::raw('sum(case when used_in_current_job = 1 then 1 else 0 end) as used'),
+                DB::raw('sum(case when used_in_current_job = 0 then 1 else 0 end) as not_used')
+            )->first();
+
+        // Certification Analysis
+        $certificationsByCategory = Certification::select('category', DB::raw('count(*) as count'))
+            ->whereNotNull('category')
+            ->groupBy('category')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'technical' => 'Technical',
+                    'professional' => 'Professional License',
+                    'academic' => 'Academic',
+                    'language' => 'Language',
+                    'industry_specific' => 'Industry Specific',
+                    'government' => 'Government',
+                ];
+                return [$labels[$item->category] ?? $item->category => $item->count];
+            });
+
+        $topCertifications = Certification::select('name', DB::raw('count(*) as count'))
+            ->groupBy('name')
+            ->orderByDesc('count')
+            ->limit(15)
+            ->get();
+
+        $professionalLicenses = Certification::where('is_professional_license', true)
+            ->select('name', DB::raw('count(*) as count'))
+            ->groupBy('name')
+            ->orderByDesc('count')
+            ->get();
+
+        // Skill Gap Analysis - Skills in demand but not widely possessed
+        $skillGapAnalysis = $this->analyzeSkillGaps();
+
+        // Training Analysis
+        $trainingsByType = Training::select('type', DB::raw('count(*) as count'))
+            ->whereNotNull('type')
+            ->groupBy('type')
+            ->get();
+
+        $recentTrainings = Training::where('date_attended', '>=', now()->subYear())
+            ->with('user')
+            ->orderByDesc('date_attended')
+            ->limit(20)
+            ->get();
+
+        return view('admin.alumni-reports.skills', compact(
+            'technicalSkills', 'softSkills', 'skillUtilization',
+            'certificationsByCategory', 'topCertifications', 'professionalLicenses',
+            'skillGapAnalysis', 'trainingsByType', 'recentTrainings'
+        ));
+    }
+
+    /**
+     * Analyze skill gaps based on industry demands vs alumni skills
+     */
+    private function analyzeSkillGaps()
+    {
+        // Define in-demand skills by industry
+        $industryDemandedSkills = [
+            'information_technology' => ['Python', 'JavaScript', 'Cloud Computing', 'Data Analysis', 'Cybersecurity', 'AI/ML'],
+            'healthcare' => ['Patient Care', 'Medical Records', 'Clinical Skills', 'Healthcare IT'],
+            'business' => ['Financial Analysis', 'Project Management', 'Data Analytics', 'Marketing'],
+            'education' => ['Curriculum Development', 'Educational Technology', 'Assessment'],
+            'engineering' => ['CAD', 'Project Management', 'Technical Writing', 'Quality Control'],
+        ];
+
+        $gaps = [];
+        
+        foreach ($industryDemandedSkills as $industry => $demandedSkills) {
+            $alumniInIndustry = AlumniProfile::where('industry_type', $industry)->count();
+            
+            if ($alumniInIndustry == 0) continue;
+
+            foreach ($demandedSkills as $skill) {
+                $hasSkill = AlumniSkill::whereHas('user.alumniProfile', function ($q) use ($industry) {
+                        $q->where('industry_type', $industry);
+                    })
+                    ->where('skill_name', 'like', "%{$skill}%")
+                    ->count();
+
+                $percentage = round(($hasSkill / $alumniInIndustry) * 100, 1);
+                
+                if ($percentage < 50) { // Gap exists if less than 50% have the skill
+                    $gaps[] = [
+                        'industry' => ucfirst(str_replace('_', ' ', $industry)),
+                        'skill' => $skill,
+                        'coverage' => $percentage,
+                        'gap' => 100 - $percentage,
+                    ];
+                }
+            }
+        }
+
+        // Sort by gap (highest gap first)
+        usort($gaps, fn($a, $b) => $b['gap'] <=> $a['gap']);
+
+        return array_slice($gaps, 0, 15);
+    }
+
+    /**
+     * Industry Hiring Report
+     */
+    public function alumniIndustryReport(Request $request)
+    {
+        // Industry Distribution
+        $industryDistribution = AlumniProfile::select('industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('industry_type')
+            ->groupBy('industry_type')
+            ->orderByDesc('count')
+            ->get()
+            ->map(function ($item) {
+                return [
+                    'industry' => $this->getIndustryLabel($item->industry_type),
+                    'count' => $item->count,
+                ];
+            });
+
+        // Top Companies Hiring Graduates
+        $topCompanies = AlumniProfile::select('company_name', 'industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('company_name')
+            ->groupBy('company_name', 'industry_type')
+            ->orderByDesc('count')
+            ->limit(20)
+            ->get();
+
+        // Industry by Course
+        $industryByCourse = AlumniProfile::select('course', 'industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('course')
+            ->whereNotNull('industry_type')
+            ->groupBy('course', 'industry_type')
+            ->get()
+            ->groupBy('course')
+            ->map(function ($items) {
+                return $items->sortByDesc('count')->take(5)->values();
+            });
+
+        // Industry Salary Comparison
+        $industrySalary = AlumniProfile::select('industry_type', 'salary_range', DB::raw('count(*) as count'))
+            ->whereNotNull('industry_type')
+            ->whereNotNull('salary_range')
+            ->groupBy('industry_type', 'salary_range')
+            ->get()
+            ->groupBy('industry_type');
+
+        // Growth Trends (Industry demand over graduation years)
+        $industryTrends = AlumniProfile::select('year_graduated', 'industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('year_graduated')
+            ->whereNotNull('industry_type')
+            ->groupBy('year_graduated', 'industry_type')
+            ->orderBy('year_graduated')
+            ->get()
+            ->groupBy('industry_type');
+
+        // Industry Forecast (Simple projection based on trends)
+        $industryForecast = $this->calculateIndustryForecast($industryTrends);
+
+        return view('admin.alumni-reports.industry', compact(
+            'industryDistribution', 'topCompanies', 'industryByCourse',
+            'industrySalary', 'industryTrends', 'industryForecast'
+        ));
+    }
+
+    private function getIndustryLabel($type)
+    {
+        $labels = [
+            'information_technology' => 'Information Technology',
+            'healthcare' => 'Healthcare',
+            'business' => 'Business',
+            'education' => 'Education',
+            'engineering' => 'Engineering',
+            'finance' => 'Finance & Banking',
+            'manufacturing' => 'Manufacturing',
+            'retail' => 'Retail',
+            'government' => 'Government',
+            'hospitality' => 'Hospitality & Tourism',
+            'agriculture' => 'Agriculture',
+            'construction' => 'Construction',
+            'transportation' => 'Transportation',
+            'media' => 'Media',
+            'legal' => 'Legal',
+            'nonprofit' => 'Non-Profit',
+            'other' => 'Other',
+        ];
+        return $labels[$type] ?? $type;
+    }
+
+    private function calculateIndustryForecast($trends)
+    {
+        $forecast = [];
+        
+        foreach ($trends as $industry => $data) {
+            $yearlyData = $data->pluck('count', 'year_graduated')->toArray();
+            
+            if (count($yearlyData) < 2) continue;
+
+            // Simple linear regression for forecast
+            $years = array_keys($yearlyData);
+            $counts = array_values($yearlyData);
+            
+            $avgYear = array_sum($years) / count($years);
+            $avgCount = array_sum($counts) / count($counts);
+            
+            $numerator = 0;
+            $denominator = 0;
+            
+            for ($i = 0; $i < count($years); $i++) {
+                $numerator += ($years[$i] - $avgYear) * ($counts[$i] - $avgCount);
+                $denominator += pow($years[$i] - $avgYear, 2);
+            }
+            
+            $slope = $denominator != 0 ? $numerator / $denominator : 0;
+            $intercept = $avgCount - ($slope * $avgYear);
+            
+            // Forecast for next 3 years
+            $currentYear = now()->year;
+            $forecast[$this->getIndustryLabel($industry)] = [
+                'current' => end($counts),
+                'trend' => $slope > 0 ? 'Growing' : ($slope < 0 ? 'Declining' : 'Stable'),
+                'forecast_1yr' => max(0, round($slope * ($currentYear + 1) + $intercept)),
+                'forecast_2yr' => max(0, round($slope * ($currentYear + 2) + $intercept)),
+                'forecast_3yr' => max(0, round($slope * ($currentYear + 3) + $intercept)),
+            ];
+        }
+
+        return $forecast;
+    }
+
+    /**
+     * Employment History Report
+     */
+    public function alumniHistoryReport(Request $request)
+    {
+        $query = User::where('role', 'alumni')
+            ->where('status', 'active')
+            ->with(['workHistories', 'alumniProfile'])
+            ->whereHas('workHistories');
+
+        if ($request->course) {
+            $query->whereHas('alumniProfile', fn($q) => $q->where('course', $request->course));
+        }
+
+        $alumni = $query->paginate(20);
+
+        // Career Path Analysis
+        $avgJobsPerAlumni = WorkHistory::count() / max(User::where('role', 'alumni')->whereHas('workHistories')->count(), 1);
+        
+        $avgTenure = WorkHistory::whereNotNull('start_date')
+            ->whereNotNull('end_date')
+            ->get()
+            ->average(function ($job) {
+                return $job->start_date->diffInMonths($job->end_date);
+            });
+
+        // Reasons for Leaving
+        $leavingReasons = WorkHistory::select('reason_for_leaving', DB::raw('count(*) as count'))
+            ->whereNotNull('reason_for_leaving')
+            ->groupBy('reason_for_leaving')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                $labels = [
+                    'better_opportunity' => 'Better Opportunity',
+                    'career_change' => 'Career Change',
+                    'relocation' => 'Relocation',
+                    'company_closure' => 'Company Closure',
+                    'contract_ended' => 'Contract Ended',
+                    'salary' => 'Salary Issues',
+                    'personal' => 'Personal Reasons',
+                    'further_studies' => 'Further Studies',
+                    'other' => 'Other',
+                ];
+                return [$labels[$item->reason_for_leaving] ?? $item->reason_for_leaving => $item->count];
+            });
+
+        // Course Relevance in Career Path
+        $careerRelevance = WorkHistory::select(
+                DB::raw('sum(case when related_to_course = 1 then 1 else 0 end) as related'),
+                DB::raw('sum(case when related_to_course = 0 then 1 else 0 end) as not_related')
+            )->first();
+
+        $courses = AlumniProfile::select('course')->distinct()->whereNotNull('course')->pluck('course');
+
+        return view('admin.alumni-reports.history', compact(
+            'alumni', 'avgJobsPerAlumni', 'avgTenure', 'leavingReasons', 
+            'careerRelevance', 'courses'
+        ));
+    }
+
+    /**
+     * View Individual Alumni Details
+     */
+    public function viewAlumniDetails($id)
+    {
+        $alumni = User::where('role', 'alumni')
+            ->with(['alumniProfile', 'workHistories', 'certifications', 'skills', 'trainings'])
+            ->findOrFail($id);
+
+        return view('admin.alumni-details', compact('alumni'));
+    }
+
+    /**
+     * Export Alumni Analytics to PDF
+     */
+    public function exportAlumniAnalytics(Request $request)
+    {
+        // Gather all analytics data
+        $data = $this->gatherAnalyticsData();
+        
+        $html = view('admin.alumni-reports.analytics-pdf', $data)->render();
+        
+        $options = new Options();
+        $options->set('isHtml5ParserEnabled', true);
+        $options->set('isRemoteEnabled', true);
+        
+        $dompdf = new Dompdf($options);
+        $dompdf->loadHtml($html);
+        $dompdf->setPaper('A4', 'portrait');
+        $dompdf->render();
+        
+        return $dompdf->stream('alumni-analytics-report-' . date('Y-m-d') . '.pdf');
+    }
+
+    /**
+     * Export Alumni Data to CSV
+     */
+    public function exportAlumniData(Request $request)
+    {
+        $type = $request->get('type', 'employability');
+        
+        $headers = [
+            'Content-Type' => 'text/csv',
+            'Content-Disposition' => "attachment; filename=alumni-{$type}-" . date('Y-m-d') . ".csv",
+        ];
+
+        $callback = function() use ($type) {
+            $file = fopen('php://output', 'w');
+
+            if ($type === 'employability') {
+                fputcsv($file, ['Name', 'Course', 'Year Graduated', 'Employment Status', 'Job Title', 'Company', 'Industry', 'Salary Range', 'Course Related']);
+                
+                $alumni = User::where('role', 'alumni')
+                    ->with('alumniProfile')
+                    ->get();
+
+                foreach ($alumni as $user) {
+                    $profile = $user->alumniProfile;
+                    fputcsv($file, [
+                        $user->full_name,
+                        $profile->course ?? 'N/A',
+                        $profile->year_graduated ?? 'N/A',
+                        $profile->employment_status_label ?? 'N/A',
+                        $profile->current_job_title ?? 'N/A',
+                        $profile->company_name ?? 'N/A',
+                        $profile->industry_type_label ?? 'N/A',
+                        $profile->salary_range_label ?? 'N/A',
+                        $profile->work_related_to_course ? 'Yes' : 'No',
+                    ]);
+                }
+            } elseif ($type === 'skills') {
+                fputcsv($file, ['Alumni Name', 'Skill', 'Type', 'Proficiency', 'Used in Job']);
+                
+                $skills = AlumniSkill::with('user')->get();
+                
+                foreach ($skills as $skill) {
+                    fputcsv($file, [
+                        $skill->user->full_name ?? 'N/A',
+                        $skill->skill_name,
+                        $skill->skill_type_label,
+                        $skill->proficiency_level_label,
+                        $skill->used_in_current_job ? 'Yes' : 'No',
+                    ]);
+                }
+            }
+
+            fclose($file);
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    private function gatherAnalyticsData()
+    {
+        $totalAlumni = User::where('role', 'alumni')->where('status', 'active')->count();
+        $totalProfiles = AlumniProfile::count();
+        $employedCount = AlumniProfile::whereIn('employment_status', ['employed', 'self_employed', 'freelance', 'overseas'])->count();
+        $unemployedCount = AlumniProfile::where('employment_status', 'unemployed')->count();
+        $employmentRate = $totalProfiles > 0 ? round(($employedCount / $totalProfiles) * 100, 1) : 0;
+        $courseRelatedCount = AlumniProfile::where('work_related_to_course', true)->count();
+        $courseRelatedRate = $employedCount > 0 ? round(($courseRelatedCount / $employedCount) * 100, 1) : 0;
+
+        $employmentStatusData = AlumniProfile::select('employment_status', DB::raw('count(*) as count'))
+            ->whereNotNull('employment_status')
+            ->groupBy('employment_status')
+            ->get();
+
+        $industryData = AlumniProfile::select('industry_type', DB::raw('count(*) as count'))
+            ->whereNotNull('industry_type')
+            ->groupBy('industry_type')
+            ->orderByDesc('count')
+            ->limit(10)
+            ->get();
+
+        $courseEffectiveness = $this->calculateCourseEffectiveness();
+
+        return compact(
+            'totalAlumni', 'totalProfiles', 'employedCount', 'unemployedCount',
+            'employmentRate', 'courseRelatedRate', 'courseRelatedCount',
+            'employmentStatusData', 'industryData', 'courseEffectiveness'
+        );
     }
 }
