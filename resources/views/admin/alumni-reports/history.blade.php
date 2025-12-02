@@ -84,7 +84,10 @@
             </ol>
         </nav>
     </div>
-    <div>
+    <div class="d-flex gap-2">
+        <a href="{{ route('admin.alumni_analytics.create') }}" class="btn btn-success">
+            <i class="bi bi-person-plus-fill"></i> Add Alumni
+        </a>
         <button onclick="window.print()" class="btn btn-outline-secondary">
             <i class="bi bi-printer"></i> Print Report
         </button>
@@ -192,9 +195,14 @@
                             <i class="bi bi-calendar"></i> Class of {{ $user->alumniProfile->year_graduated ?? 'N/A' }}
                         </p>
                     </div>
-                    <a href="{{ route('admin.alumni_analytics.details', $user->id) }}" class="btn btn-sm btn-outline-primary">
-                        <i class="bi bi-eye"></i> View Full Profile
-                    </a>
+                    <div class="btn-group btn-group-sm">
+                        <a href="{{ route('admin.alumni_analytics.details', $user->id) }}" class="btn btn-outline-primary">
+                            <i class="bi bi-eye"></i> View
+                        </a>
+                        <a href="{{ route('admin.alumni_analytics.edit', $user->id) }}" class="btn btn-outline-secondary">
+                            <i class="bi bi-pencil"></i> Edit
+                        </a>
+                    </div>
                 </div>
 
                 @if($user->workHistories->count() > 0)

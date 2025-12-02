@@ -2820,6 +2820,355 @@ class AdminController extends Controller
     }
 
     /**
+     * Show form to create a new alumni
+     */
+    public function createAlumniForm()
+    {
+        $courses = AlumniProfile::select('course')->distinct()->whereNotNull('course')->pluck('course');
+        $years = range(date('Y'), 1990);
+        
+        $industries = [
+            'information_technology' => 'Information Technology',
+            'healthcare' => 'Healthcare',
+            'business' => 'Business',
+            'education' => 'Education',
+            'engineering' => 'Engineering',
+            'finance' => 'Finance & Banking',
+            'manufacturing' => 'Manufacturing',
+            'retail' => 'Retail',
+            'government' => 'Government',
+            'hospitality' => 'Hospitality & Tourism',
+            'agriculture' => 'Agriculture',
+            'construction' => 'Construction',
+            'transportation' => 'Transportation & Logistics',
+            'media' => 'Media & Communications',
+            'legal' => 'Legal Services',
+            'nonprofit' => 'Non-Profit',
+            'other' => 'Other',
+        ];
+
+        $employmentStatuses = [
+            'employed' => 'Employed',
+            'unemployed' => 'Unemployed',
+            'self_employed' => 'Self-Employed',
+            'freelance' => 'Freelance',
+            'overseas' => 'Overseas Employment',
+            'student' => 'Continuing Studies',
+        ];
+
+        $salaryRanges = [
+            'below_10000' => 'Below ₱10,000',
+            '10000_20000' => '₱10,000 - ₱20,000',
+            '20001_30000' => '₱20,001 - ₱30,000',
+            '30001_50000' => '₱30,001 - ₱50,000',
+            '50001_75000' => '₱50,001 - ₱75,000',
+            '75001_100000' => '₱75,001 - ₱100,000',
+            'above_100000' => 'Above ₱100,000',
+        ];
+
+        $employmentLevels = [
+            'entry' => 'Entry Level',
+            'mid_level' => 'Mid Level',
+            'senior' => 'Senior Level',
+            'managerial' => 'Managerial',
+            'executive' => 'Executive',
+        ];
+
+        $workEnvironments = [
+            'onsite' => 'On-site',
+            'hybrid' => 'Hybrid',
+            'remote' => 'Remote',
+        ];
+
+        return view('admin.alumni-create', compact(
+            'courses', 'years', 'industries', 'employmentStatuses',
+            'salaryRanges', 'employmentLevels', 'workEnvironments'
+        ));
+    }
+
+    /**
+     * Store a new alumni user and profile
+     */
+    public function storeAlumni(Request $request)
+    {
+        $validated = $request->validate([
+            // User fields
+            'first_name' => 'required|string|max:255',
+            'middle_name' => 'nullable|string|max:255',
+            'last_name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email',
+            'contact_number' => 'nullable|string|max:20',
+            'password' => 'required|string|min:8|confirmed',
+            
+            // Profile fields - Personal
+            'sex' => 'nullable|in:male,female',
+            'birthdate' => 'nullable|date',
+            'civil_status' => 'nullable|in:single,married,widowed,separated',
+            'complete_address' => 'nullable|string|max:500',
+            'city' => 'nullable|string|max:100',
+            'province' => 'nullable|string|max:100',
+            'country' => 'nullable|string|max:100',
+            
+            // Profile fields - Academic
+            'course' => 'nullable|string|max:255',
+            'specialization' => 'nullable|string|max:255',
+            'year_graduated' => 'nullable|integer|min:1950|max:' . date('Y'),
+            'academic_awards' => 'nullable|string|max:500',
+            
+            // Profile fields - Employment
+            'employment_status' => 'nullable|in:employed,unemployed,self_employed,freelance,overseas,student',
+            'current_job_title' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255',
+            'company_address' => 'nullable|string|max:500',
+            'industry_type' => 'nullable|string|max:100',
+            'employment_level' => 'nullable|in:entry,mid_level,senior,managerial,executive',
+            'salary_range' => 'nullable|string|max:50',
+            'work_related_to_course' => 'nullable|boolean',
+            'work_environment' => 'nullable|in:onsite,hybrid,remote',
+        ]);
+
+        DB::beginTransaction();
+        
+        try {
+            // Create user
+            $user = User::create([
+                'name' => trim($validated['first_name'] . ' ' . ($validated['middle_name'] ?? '') . ' ' . $validated['last_name']),
+                'first_name' => $validated['first_name'],
+                'middle_name' => $validated['middle_name'] ?? null,
+                'last_name' => $validated['last_name'],
+                'email' => $validated['email'],
+                'contact_number' => $validated['contact_number'] ?? null,
+                'password' => Hash::make($validated['password']),
+                'role' => 'alumni',
+                'status' => 'active',
+                'course' => $validated['course'] ?? null,
+                'batch_year' => $validated['year_graduated'] ?? null,
+                'employment_status' => $validated['employment_status'] ?? null,
+            ]);
+
+            // Create alumni profile
+            AlumniProfile::create([
+                'user_id' => $user->id,
+                'sex' => $validated['sex'] ?? null,
+                'birthdate' => $validated['birthdate'] ?? null,
+                'civil_status' => $validated['civil_status'] ?? null,
+                'complete_address' => $validated['complete_address'] ?? null,
+                'city' => $validated['city'] ?? null,
+                'province' => $validated['province'] ?? null,
+                'country' => $validated['country'] ?? 'Philippines',
+                'course' => $validated['course'] ?? null,
+                'specialization' => $validated['specialization'] ?? null,
+                'year_graduated' => $validated['year_graduated'] ?? null,
+                'academic_awards' => $validated['academic_awards'] ?? null,
+                'employment_status' => $validated['employment_status'] ?? null,
+                'current_job_title' => $validated['current_job_title'] ?? null,
+                'company_name' => $validated['company_name'] ?? null,
+                'company_address' => $validated['company_address'] ?? null,
+                'industry_type' => $validated['industry_type'] ?? null,
+                'employment_level' => $validated['employment_level'] ?? null,
+                'salary_range' => $validated['salary_range'] ?? null,
+                'work_related_to_course' => $validated['work_related_to_course'] ?? false,
+                'work_environment' => $validated['work_environment'] ?? null,
+            ]);
+
+            DB::commit();
+
+            ActivityLog::log('create_alumni', "Created new alumni: {$user->name}", 'User', $user->id);
+
+            return redirect()->route('admin.alumni_analytics.details', $user->id)
+                ->with('success', 'Alumni created successfully.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withInput()->with('error', 'Failed to create alumni: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * Show form to edit an alumni profile
+     */
+    public function editAlumniForm($id)
+    {
+        $alumni = User::where('role', 'alumni')
+            ->with(['alumniProfile', 'workHistories', 'certifications', 'skills', 'trainings'])
+            ->findOrFail($id);
+
+        $courses = AlumniProfile::select('course')->distinct()->whereNotNull('course')->pluck('course');
+        $years = range(date('Y'), 1990);
+        
+        $industries = [
+            'information_technology' => 'Information Technology',
+            'healthcare' => 'Healthcare',
+            'business' => 'Business',
+            'education' => 'Education',
+            'engineering' => 'Engineering',
+            'finance' => 'Finance & Banking',
+            'manufacturing' => 'Manufacturing',
+            'retail' => 'Retail',
+            'government' => 'Government',
+            'hospitality' => 'Hospitality & Tourism',
+            'agriculture' => 'Agriculture',
+            'construction' => 'Construction',
+            'transportation' => 'Transportation & Logistics',
+            'media' => 'Media & Communications',
+            'legal' => 'Legal Services',
+            'nonprofit' => 'Non-Profit',
+            'other' => 'Other',
+        ];
+
+        $employmentStatuses = [
+            'employed' => 'Employed',
+            'unemployed' => 'Unemployed',
+            'self_employed' => 'Self-Employed',
+            'freelance' => 'Freelance',
+            'overseas' => 'Overseas Employment',
+            'student' => 'Continuing Studies',
+        ];
+
+        $salaryRanges = [
+            'below_10000' => 'Below ₱10,000',
+            '10000_20000' => '₱10,000 - ₱20,000',
+            '20001_30000' => '₱20,001 - ₱30,000',
+            '30001_50000' => '₱30,001 - ₱50,000',
+            '50001_75000' => '₱50,001 - ₱75,000',
+            '75001_100000' => '₱75,001 - ₱100,000',
+            'above_100000' => 'Above ₱100,000',
+        ];
+
+        $employmentLevels = [
+            'entry' => 'Entry Level',
+            'mid_level' => 'Mid Level',
+            'senior' => 'Senior Level',
+            'managerial' => 'Managerial',
+            'executive' => 'Executive',
+        ];
+
+        $workEnvironments = [
+            'onsite' => 'On-site',
+            'hybrid' => 'Hybrid',
+            'remote' => 'Remote',
+        ];
+
+        return view('admin.alumni-edit', compact(
+            'alumni', 'courses', 'years', 'industries', 'employmentStatuses',
+            'salaryRanges', 'employmentLevels', 'workEnvironments'
+        ));
+    }
+
+    /**
+     * Update an alumni user and profile
+     */
+    public function updateAlumni(Request $request, $id)
+    {
+        $alumni = User::where('role', 'alumni')->findOrFail($id);
+        
+        $validated = $request->validate([
+            // User fields
+            'first_name' => 'required|string|max:255',
+            'middle_name' => 'nullable|string|max:255',
+            'last_name' => 'required|string|max:255',
+            'email' => 'required|email|unique:users,email,' . $id,
+            'contact_number' => 'nullable|string|max:20',
+            
+            // Profile fields - Personal
+            'sex' => 'nullable|in:male,female',
+            'birthdate' => 'nullable|date',
+            'civil_status' => 'nullable|in:single,married,widowed,separated',
+            'complete_address' => 'nullable|string|max:500',
+            'city' => 'nullable|string|max:100',
+            'province' => 'nullable|string|max:100',
+            'country' => 'nullable|string|max:100',
+            
+            // Profile fields - Academic
+            'course' => 'nullable|string|max:255',
+            'specialization' => 'nullable|string|max:255',
+            'year_graduated' => 'nullable|integer|min:1950|max:' . date('Y'),
+            'academic_awards' => 'nullable|string|max:500',
+            'internship_company' => 'nullable|string|max:255',
+            
+            // Profile fields - Employment
+            'employment_status' => 'nullable|in:employed,unemployed,self_employed,freelance,overseas,student',
+            'current_job_title' => 'nullable|string|max:255',
+            'company_name' => 'nullable|string|max:255',
+            'company_address' => 'nullable|string|max:500',
+            'company_city' => 'nullable|string|max:100',
+            'company_country' => 'nullable|string|max:100',
+            'industry_type' => 'nullable|string|max:100',
+            'employment_level' => 'nullable|in:entry,mid_level,senior,managerial,executive',
+            'salary_range' => 'nullable|string|max:50',
+            'work_related_to_course' => 'nullable|boolean',
+            'work_environment' => 'nullable|in:onsite,hybrid,remote',
+            'date_hired' => 'nullable|date',
+        ]);
+
+        DB::beginTransaction();
+        
+        try {
+            // Update user
+            $alumni->update([
+                'name' => trim($validated['first_name'] . ' ' . ($validated['middle_name'] ?? '') . ' ' . $validated['last_name']),
+                'first_name' => $validated['first_name'],
+                'middle_name' => $validated['middle_name'] ?? null,
+                'last_name' => $validated['last_name'],
+                'email' => $validated['email'],
+                'contact_number' => $validated['contact_number'] ?? null,
+                'course' => $validated['course'] ?? null,
+                'batch_year' => $validated['year_graduated'] ?? null,
+                'employment_status' => $validated['employment_status'] ?? null,
+            ]);
+
+            // Update or create alumni profile
+            $profile = $alumni->alumniProfile;
+            
+            $profileData = [
+                'sex' => $validated['sex'] ?? null,
+                'birthdate' => $validated['birthdate'] ?? null,
+                'civil_status' => $validated['civil_status'] ?? null,
+                'complete_address' => $validated['complete_address'] ?? null,
+                'city' => $validated['city'] ?? null,
+                'province' => $validated['province'] ?? null,
+                'country' => $validated['country'] ?? 'Philippines',
+                'course' => $validated['course'] ?? null,
+                'specialization' => $validated['specialization'] ?? null,
+                'year_graduated' => $validated['year_graduated'] ?? null,
+                'academic_awards' => $validated['academic_awards'] ?? null,
+                'internship_company' => $validated['internship_company'] ?? null,
+                'employment_status' => $validated['employment_status'] ?? null,
+                'current_job_title' => $validated['current_job_title'] ?? null,
+                'company_name' => $validated['company_name'] ?? null,
+                'company_address' => $validated['company_address'] ?? null,
+                'company_city' => $validated['company_city'] ?? null,
+                'company_country' => $validated['company_country'] ?? null,
+                'industry_type' => $validated['industry_type'] ?? null,
+                'employment_level' => $validated['employment_level'] ?? null,
+                'salary_range' => $validated['salary_range'] ?? null,
+                'work_related_to_course' => $request->has('work_related_to_course'),
+                'work_environment' => $validated['work_environment'] ?? null,
+                'date_hired' => $validated['date_hired'] ?? null,
+                'last_updated' => now(),
+            ];
+
+            if ($profile) {
+                $profile->update($profileData);
+            } else {
+                $profileData['user_id'] = $alumni->id;
+                AlumniProfile::create($profileData);
+            }
+
+            DB::commit();
+
+            ActivityLog::log('update_alumni', "Updated alumni profile: {$alumni->name}", 'User', $alumni->id);
+
+            return redirect()->route('admin.alumni_analytics.details', $alumni->id)
+                ->with('success', 'Alumni profile updated successfully.');
+
+        } catch (\Exception $e) {
+            DB::rollBack();
+            return back()->withInput()->with('error', 'Failed to update alumni: ' . $e->getMessage());
+        }
+    }
+
+    /**
      * Export Alumni Analytics to PDF
      */
     public function exportAlumniAnalytics(Request $request)

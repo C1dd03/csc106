@@ -153,7 +153,10 @@
         <h1><i class="bi bi-mortarboard-fill text-primary"></i> Alumni Data Analytics</h1>
         <p class="text-muted mb-0">Comprehensive insights on alumni employment, skills, and career success</p>
     </div>
-    <div class="d-flex gap-2 no-print">
+    <div class="d-flex gap-2 no-print flex-wrap">
+        <a href="{{ route('admin.alumni_analytics.create') }}" class="btn btn-success">
+            <i class="bi bi-person-plus-fill"></i> Add Alumni
+        </a>
         <a href="{{ route('admin.alumni_analytics.employability') }}" class="btn btn-outline-primary">
             <i class="bi bi-file-person"></i> Employability Report
         </a>

@@ -62,10 +62,13 @@
         </nav>
     </div>
     <div class="d-flex gap-2">
+        <a href="{{ route('admin.alumni_analytics.create') }}" class="btn btn-success">
+            <i class="bi bi-person-plus-fill"></i> Add Alumni
+        </a>
         <form action="{{ route('admin.alumni_analytics.export_csv') }}" method="POST" class="d-inline">
             @csrf
             <input type="hidden" name="type" value="employability">
-            <button type="submit" class="btn btn-success">
+            <button type="submit" class="btn btn-outline-success">
                 <i class="bi bi-file-earmark-spreadsheet"></i> Export CSV
             </button>
         </form>
@@ -212,9 +215,14 @@
                                 @endif
                             </td>
                             <td>
-                                <a href="{{ route('admin.alumni_analytics.details', $user->id) }}" class="btn btn-sm btn-outline-primary" title="View Details">
-                                    <i class="bi bi-eye"></i>
-                                </a>
+                                <div class="btn-group btn-group-sm">
+                                    <a href="{{ route('admin.alumni_analytics.details', $user->id) }}" class="btn btn-outline-primary" title="View Details">
+                                        <i class="bi bi-eye"></i>
+                                    </a>
+                                    <a href="{{ route('admin.alumni_analytics.edit', $user->id) }}" class="btn btn-outline-secondary" title="Edit Profile">
+                                        <i class="bi bi-pencil"></i>
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                     @empty

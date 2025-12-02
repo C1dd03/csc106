@@ -97,6 +97,12 @@ Route::middleware(['role:admin'])->prefix('admin')->name('admin.')->group(functi
         Route::get('/alumni/{id}', [AdminController::class, 'viewAlumniDetails'])->name('details');
         Route::post('/export-pdf', [AdminController::class, 'exportAlumniAnalytics'])->name('export_pdf');
         Route::post('/export-csv', [AdminController::class, 'exportAlumniData'])->name('export_csv');
+        
+        // Alumni Management (Add/Edit)
+        Route::get('/create', [AdminController::class, 'createAlumniForm'])->name('create');
+        Route::post('/store', [AdminController::class, 'storeAlumni'])->name('store');
+        Route::get('/alumni/{id}/edit', [AdminController::class, 'editAlumniForm'])->name('edit');
+        Route::put('/alumni/{id}', [AdminController::class, 'updateAlumni'])->name('update');
     });
     
     // Activity Logs

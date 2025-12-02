@@ -100,14 +100,28 @@
 @endsection
 
 @section('content')
-<div class="mb-4">
-    <a href="{{ url()->previous() }}" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left"></i> Back
-    </a>
-    <button onclick="window.print()" class="btn btn-outline-primary ms-2">
-        <i class="bi bi-printer"></i> Print Profile
-    </button>
+<div class="mb-4 d-flex justify-content-between">
+    <div>
+        <a href="{{ url()->previous() }}" class="btn btn-outline-secondary">
+            <i class="bi bi-arrow-left"></i> Back
+        </a>
+        <button onclick="window.print()" class="btn btn-outline-primary ms-2">
+            <i class="bi bi-printer"></i> Print Profile
+        </button>
+    </div>
+    <div>
+        <a href="{{ route('admin.alumni_analytics.edit', $alumni->id) }}" class="btn btn-primary">
+            <i class="bi bi-pencil-fill"></i> Edit Profile
+        </a>
+    </div>
 </div>
+
+@if(session('success'))
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        {{ session('success') }}
+        <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+    </div>
+@endif
 
 @php $profile = $alumni->alumniProfile; @endphp
 
