@@ -90,7 +90,10 @@ class AlumniController extends Controller
     {
         $user = Auth::user();
         $registeredEvents = $user->eventParticipations()
-            ->with('event')
+            ->with(['event' => function($query) {
+                // Fetch fresh event data with all fields
+                $query->select('*');
+            }])
             ->where('status', 'registered')
             ->latest()
             ->paginate(15);

@@ -58,12 +58,36 @@
             @endphp
             @if($event)
                 @php
-                    $isPast = \Carbon\Carbon::parse($event->event_date)->isPast();
+                    // Use Philippines timezone
+                    $philippinesTz = 'Asia/Manila';
+                    
+                    // Combine event_date with event_time if event_time exists
+                    $eventDate = \Carbon\Carbon::parse($event->event_date)->setTimezone($philippinesTz);
+                    if ($event->event_time) {
+                        $timeParts = \Carbon\Carbon::parse($event->event_time);
+                        $eventDateTime = $eventDate->copy()->setTime($timeParts->hour, $timeParts->minute, $timeParts->second);
+                    } else {
+                        $eventDateTime = $eventDate;
+                    }
+                    
+                    // Current time in Philippines
+                    $now = \Carbon\Carbon::now($philippinesTz);
+                    
+                    // Check if event end date exists, otherwise assume event lasts a few hours
+                    $eventEndDateTime = $event->event_end_date 
+                        ? \Carbon\Carbon::parse($event->event_end_date)->setTimezone($philippinesTz)
+                        : $eventDateTime->copy()->addHours(3);
+                    
+                    $isPast = $now->isAfter($eventEndDateTime);
+                    $isOngoing = $now->isAfter($eventDateTime) && $now->isBefore($eventEndDateTime);
+                    $isUpcoming = $now->isBefore($eventDateTime);
                 @endphp
             <div class="alumni-my-event-card">
                 <div class="my-event-status">
                     @if($isPast)
                         <span class="status-badge badge-past">Past Event</span>
+                    @elseif($isOngoing)
+                        <span class="status-badge badge-ongoing">Ongoing</span>
                     @else
                         <span class="status-badge badge-upcoming">Upcoming</span>
                     @endif
@@ -77,7 +101,7 @@
                     <div class="event-info">
                         <h3 class="event-title">{{ $event->title }}</h3>
                         <p class="event-meta">
-                            <i class="bi bi-clock"></i> {{ \Carbon\Carbon::parse($event->event_date)->format('h:i A') }}
+                            <i class="bi bi-clock"></i> {{ $event->event_time ? \Carbon\Carbon::parse($event->event_time)->format('h:i A') : \Carbon\Carbon::parse($event->event_date)->format('h:i A') }}
                             <span class="separator">•</span>
                             <i class="bi bi-geo-alt"></i> {{ $event->venue }}
                         </p>
@@ -104,13 +128,17 @@
                 </div>
                 
                 <div class="my-event-footer">
-                    @if(!$isPast)
+                    @if($isUpcoming)
                         <form action="{{ route('alumni.events.cancel', $event->id) }}" method="POST" onsubmit="return confirm('Are you sure you want to cancel your registration?')" class="w-100">
                             @csrf
                             <button type="submit" class="btn-cancel-registration">
                                 <i class="bi bi-x-circle"></i> Cancel Registration
                             </button>
                         </form>
+                    @elseif($isOngoing)
+                        <button class="btn-event-ongoing" disabled>
+                            <i class="bi bi-play-circle"></i> Event In Progress
+                        </button>
                     @else
                         <button class="btn-event-completed" disabled>
                             <i class="bi bi-check-circle"></i> Event Completed

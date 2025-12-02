@@ -190,18 +190,28 @@
                             <textarea class="form-control" id="description" name="description" rows="3"></textarea>
                         </div>
                         <div class="row">
-                            <div class="col-md-6 mb-3">
+                            <div class="col-md-4 mb-3">
                                 <label for="event_date" class="form-label">Event Date</label>
-                                <input type="datetime-local" class="form-control" id="event_date" name="event_date" required>
+                                <input type="date" class="form-control" id="event_date" name="event_date" required>
                             </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="event_time" class="form-label">Event Time</label>
+                                <input type="time" class="form-control" id="event_time" name="event_time" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="event_end_date" class="form-label">End Date (Optional)</label>
+                                <input type="datetime-local" class="form-control" id="event_end_date" name="event_end_date">
+                            </div>
+                        </div>
+                        <div class="row">
                             <div class="col-md-6 mb-3">
                                 <label for="venue" class="form-label">Venue</label>
                                 <input type="text" class="form-control" id="venue" name="venue" required>
                             </div>
-                        </div>
-                        <div class="mb-3">
-                            <label for="target_audience" class="form-label">Target Audience</label>
-                            <input type="text" class="form-control" id="target_audience" name="target_audience" placeholder="e.g., all, cs, it">
+                            <div class="col-md-6 mb-3">
+                                <label for="target_audience" class="form-label">Target Audience</label>
+                                <input type="text" class="form-control" id="target_audience" name="target_audience" placeholder="e.g., all, cs, it">
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">
@@ -235,18 +245,28 @@
                             <textarea class="form-control" id="description" name="description" rows="3">{{ $event->description }}</textarea>
                         </div>
                         <div class="row">
-                            <div class="col-md-6 mb-3">
-                                <label for="event_date" class="form-label">Event Date</label>
-                                <input type="datetime-local" class="form-control" id="event_date" name="event_date" value="{{ $event->event_date->format('Y-m-d\TH:i') }}" required>
+                            <div class="col-md-4 mb-3">
+                                <label for="event_date_{{ $event->id }}" class="form-label">Event Date</label>
+                                <input type="date" class="form-control" id="event_date_{{ $event->id }}" name="event_date" value="{{ $event->event_date->format('Y-m-d') }}" required>
                             </div>
-                            <div class="col-md-6 mb-3">
-                                <label for="venue" class="form-label">Venue</label>
-                                <input type="text" class="form-control" id="venue" name="venue" value="{{ $event->venue }}" required>
+                            <div class="col-md-4 mb-3">
+                                <label for="event_time_{{ $event->id }}" class="form-label">Event Time</label>
+                                <input type="time" class="form-control" id="event_time_{{ $event->id }}" name="event_time" value="{{ $event->event_time ?? $event->event_date->format('H:i') }}" required>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <label for="event_end_date_{{ $event->id }}" class="form-label">End Date (Optional)</label>
+                                <input type="datetime-local" class="form-control" id="event_end_date_{{ $event->id }}" name="event_end_date" value="{{ $event->event_end_date ? $event->event_end_date->format('Y-m-d\TH:i') : '' }}">
                             </div>
                         </div>
-                        <div class="mb-3">
-                            <label for="target_audience" class="form-label">Target Audience</label>
-                            <input type="text" class="form-control" id="target_audience" name="target_audience" value="{{ $event->target_audience }}" placeholder="e.g., all, cs, it">
+                        <div class="row">
+                            <div class="col-md-6 mb-3">
+                                <label for="venue_{{ $event->id }}" class="form-label">Venue</label>
+                                <input type="text" class="form-control" id="venue_{{ $event->id }}" name="venue" value="{{ $event->venue }}" required>
+                            </div>
+                            <div class="col-md-6 mb-3">
+                                <label for="target_audience_{{ $event->id }}" class="form-label">Target Audience</label>
+                                <input type="text" class="form-control" id="target_audience_{{ $event->id }}" name="target_audience" value="{{ $event->target_audience }}" placeholder="e.g., all, cs, it">
+                            </div>
                         </div>
                     </div>
                     <div class="modal-footer">

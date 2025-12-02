@@ -525,6 +525,7 @@ class AdminController extends Controller
             'description' => 'nullable|string',
             'venue' => 'required|string|max:255',
             'event_date' => 'required|date|after:today',
+            'event_time' => 'nullable|date_format:H:i',
             'event_end_date' => 'nullable|date|after_or_equal:event_date',
             'target_audience' => 'nullable|string',
             'max_participants' => 'nullable|integer|min:1',
@@ -584,6 +585,8 @@ class AdminController extends Controller
             'description' => 'nullable|string',
             'venue' => 'required|string|max:255',
             'event_date' => 'required|date',
+            'event_time' => 'nullable|date_format:H:i',
+            'event_end_date' => 'nullable|date|after_or_equal:event_date',
             'target_audience' => 'nullable|string',
             'max_participants' => 'nullable|integer|min:1',
         ]);
